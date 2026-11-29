@@ -33,18 +33,35 @@
             </div>
         </div>
 
-        <form action="{{ route($routePrefix) }}" method="GET" class="flex items-center gap-2 w-full sm:w-auto">
+        @php
+            // Active list filters, kept across tab / status links
+            $listFilters = array_filter(['search' => $search, 'category_id' => $categoryId, 'region_id' => $regionId]);
+            $filterSelectClass = 'block w-full sm:w-40 px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] transition-all text-sm';
+        @endphp
+        <form action="{{ route($routePrefix) }}" method="GET" class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             <input type="hidden" name="tab" value="{{ $tab }}">
             @if($status)
                 <input type="hidden" name="status" value="{{ $status->value }}">
             @endif
+            <select name="category_id" onchange="this.form.submit()" class="{{ $filterSelectClass }}">
+                <option value="">Barcha kategoriyalar</option>
+                @foreach($categories as $categoryOption)
+                    <option value="{{ $categoryOption->id }}" @selected($categoryId == $categoryOption->id)>{{ $categoryOption->name }}</option>
+                @endforeach
+            </select>
+            <select name="region_id" onchange="this.form.submit()" class="{{ $filterSelectClass }}">
+                <option value="">Barcha viloyatlar</option>
+                @foreach($regions as $regionOption)
+                    <option value="{{ $regionOption->id }}" @selected($regionId == $regionOption->id)>{{ $regionOption->name }}</option>
+                @endforeach
+            </select>
             <div class="relative flex-1 sm:w-64">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
                 <input type="text" name="search" value="{{ $search }}"
                     class="block w-full pl-9 pr-4 py-2.5 rounded-xl bg-white border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] transition-all text-sm"
                     placeholder="Ism, telefon yoki tavsif...">
             </div>
-            @if($search)
+            @if($listFilters)
                 <a href="{{ route($routePrefix, array_filter(['tab' => $tab, 'status' => $status?->value])) }}" class="px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm font-semibold transition-colors" title="Tozalash">
                     <i class="fa-solid fa-xmark"></i>
                 </a>
@@ -93,7 +110,7 @@
                     ];
                 @endphp
                 @foreach($tabs as $key => $tabItem)
-                    <a href="{{ route($routePrefix, ['tab' => $key]) }}"
+                    <a href="{{ route($routePrefix, ['tab' => $key, ...$listFilters]) }}"
                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all {{ $tab === $key ? 'bg-[#0084ff] text-white border-[#0084ff] shadow-md shadow-blue-500/20' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50' }}">
                         <i class="fa-solid {{ $tabItem['icon'] }}"></i>
                         <span>{{ $tabItem['label'] }}</span>
@@ -106,12 +123,12 @@
                 <!-- Status filter -->
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider mr-1">Status:</span>
-                    <a href="{{ route($routePrefix, array_filter(['tab' => 'assigned', 'search' => $search])) }}"
+                    <a href="{{ route($routePrefix, ['tab' => 'assigned', ...$listFilters]) }}"
                        class="px-3 py-1.5 rounded-full text-xs font-semibold border transition-all {{ !$status ? 'bg-[#061c3f] text-white border-[#061c3f]' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50' }}">
                         Barchasi
                     </a>
                     @foreach($statuses as $statusOption)
-                        <a href="{{ route($routePrefix, array_filter(['tab' => 'assigned', 'status' => $statusOption->value, 'search' => $search])) }}"
+                        <a href="{{ route($routePrefix, ['tab' => 'assigned', 'status' => $statusOption->value, ...$listFilters]) }}"
                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all {{ $status === $statusOption ? $statusOption->badgeClasses() . ' shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50' }}">
                             <span class="w-1.5 h-1.5 rounded-full {{ $statusOption->dotClass() }}"></span>
                             {{ $statusOption->label() }}
@@ -154,6 +171,7 @@
                                 </th>
                                 <th class="px-6 py-4">Ism</th>
                                 <th class="px-6 py-4">Telefon raqam</th>
+                                <th class="px-6 py-4">Kategoriya / Joylashuv</th>
                                 <th class="px-6 py-4">Tavsif</th>
                                 <th class="px-6 py-4">Menejer</th>
                                 <th class="px-6 py-4">Status / Oxirgi izoh</th>
@@ -186,6 +204,24 @@
                                             <i class="fa-solid fa-phone text-xs"></i>
                                             {{ $lead->phone }}
                                         </a>
+                                    </td>
+                                    <td class="px-6 py-4 min-w-[160px]">
+                                        @if($lead->category || $lead->region)
+                                            @if($lead->category)
+                                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-orange-50 text-orange-700 border border-orange-100 whitespace-nowrap">
+                                                    <i class="fa-solid fa-tag text-[10px]"></i>
+                                                    {{ $lead->category->name }}
+                                                </span>
+                                            @endif
+                                            @if($lead->region)
+                                                <span class="block mt-1.5 text-xs text-gray-500">
+                                                    <i class="fa-solid fa-location-dot text-[10px] text-gray-400"></i>
+                                                    {{ collect([$lead->region->name, $lead->city?->name])->filter()->join(', ') }}
+                                                </span>
+                                            @endif
+                                        @else
+                                            <span class="text-gray-300">—</span>
+                                        @endif
                                     </td>
                                     <td class="px-6 py-4 text-gray-600 max-w-xs truncate" title="{{ $lead->description }}">
                                         {{ $lead->description ?: '—' }}
@@ -228,7 +264,7 @@
                                             <button type="button"
                                                 class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors btn-edit-lead"
                                                 data-action="{{ route($routePrefix . '.update', $lead->id) }}"
-                                                data-lead="{{ json_encode(['name' => $lead->name, 'phone' => $lead->phone, 'description' => $lead->description, 'manager_id' => $manager?->id]) }}"
+                                                data-lead="{{ json_encode(['name' => $lead->name, 'phone' => $lead->phone, 'description' => $lead->description, 'manager_id' => $manager?->id, 'region_id' => $lead->region_id, 'city_id' => $lead->city_id, 'category_id' => $lead->category_id]) }}"
                                                 title="Tahrirlash">
                                                 <i class="fa-solid fa-pen-to-square"></i>
                                             </button>
@@ -245,9 +281,9 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7" class="px-6 py-12 text-center text-gray-400 font-medium">
+                                    <td colspan="8" class="px-6 py-12 text-center text-gray-400 font-medium">
                                         <i class="fa-regular fa-folder-open text-3xl mb-3 block"></i>
-                                        @if($search || $status)
+                                        @if($listFilters || $status)
                                             Tanlangan filtr bo'yicha lidlar topilmadi.
                                         @elseif($tab === 'assigned')
                                             Hozircha menejerga berilgan lidlar yo'q.
@@ -275,8 +311,22 @@
                 <h3 class="font-display font-bold text-lg text-[#061c3f] flex items-center gap-2 mb-4">
                     <i class="fa-solid fa-plus text-[#ff9e0d]"></i> Yangi Lid
                 </h3>
-                <form action="{{ route($routePrefix . '.store') }}" method="POST" class="space-y-4">
+
+                <!-- Form mode tabs: Oddiy / Batafsil -->
+                <div class="grid grid-cols-2 gap-1 p-1 mb-5 rounded-xl bg-gray-100" role="tablist">
+                    @foreach($formModes as $modeOption)
+                        <button type="button" role="tab" data-lead-mode="{{ $modeOption->value }}"
+                            aria-selected="{{ $formMode === $modeOption ? 'true' : 'false' }}"
+                            class="lead-mode-tab inline-flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-semibold transition-all">
+                            <i class="fa-solid {{ $modeOption->icon() }}"></i>
+                            {{ $modeOption->label() }}
+                        </button>
+                    @endforeach
+                </div>
+
+                <form action="{{ route($routePrefix . '.store') }}" method="POST" class="space-y-4" id="createLeadForm">
                     @csrf
+                    <input type="hidden" name="mode" id="createLeadMode" value="{{ $formMode->value }}">
                     <div>
                         <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Ism</label>
                         <input type="text" name="name" required maxlength="255" value="{{ old('name') }}"
@@ -295,6 +345,14 @@
                             class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm resize-none"
                             placeholder="Mijoz nima qidirmoqda, byudjeti va h.k.">{{ old('description') }}</textarea>
                     </div>
+                    <!-- Detailed mode only: disabled fieldset is not submitted and not validated by browser -->
+                    <fieldset id="createLeadDetails" class="{{ $formMode->requiresDetails() ? '' : 'hidden' }}" @disabled(!$formMode->requiresDetails())>
+                        @include('partials.lead-detail-fields', [
+                            'idPrefix' => 'createLead',
+                            'required' => true,
+                            'selected' => ['region_id' => old('region_id'), 'city_id' => old('city_id'), 'category_id' => old('category_id')],
+                        ])
+                    </fieldset>
                     <div>
                         <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Menejerga biriktirish</label>
                         <select name="manager_id"
@@ -344,7 +402,7 @@
 
 <!-- Tahrirlash (Edit) Modali -->
 <div id="editLeadModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm transition-opacity">
-    <div class="bg-white rounded-2xl p-6 shadow-2xl w-full max-w-md mx-4 transform scale-95 transition-transform duration-200">
+    <div class="bg-white rounded-2xl p-6 shadow-2xl w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto transform scale-95 transition-transform duration-200">
         <div class="flex items-center justify-between mb-6">
             <h3 class="text-xl font-bold text-[#061c3f] flex items-center gap-2">
                 <i class="fa-solid fa-pen-to-square text-[#0084ff]"></i> Lidni tahrirlash
@@ -372,6 +430,7 @@
                 <textarea name="description" id="editLeadDescription" rows="4" maxlength="5000"
                     class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm resize-none"></textarea>
             </div>
+            @include('partials.lead-detail-fields', ['idPrefix' => 'editLead'])
             <div>
                 <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Menejer</label>
                 <select name="manager_id" id="editLeadManager"
@@ -418,7 +477,69 @@
         }, 200);
     }
 
+    /**
+     * Region -> city dependent select. Shows only cities of the selected region.
+     */
+    function syncCityOptions(regionSelect) {
+        const citySelect = document.querySelector(regionSelect.dataset.citySelect);
+        if (!citySelect) return;
+
+        const regionId = regionSelect.value;
+        citySelect.querySelectorAll('option[data-region-id]').forEach(option => {
+            const visible = regionId !== '' && option.dataset.regionId === regionId;
+            option.hidden = !visible;
+            option.disabled = !visible;
+        });
+
+        if (citySelect.selectedOptions[0]?.disabled) {
+            citySelect.value = '';
+        }
+        citySelect.disabled = regionId === '';
+    }
+
+    /**
+     * Fill shared detail fields (category, region, city) of a form.
+     */
+    function fillLeadDetails(idPrefix, data) {
+        const regionSelect = document.getElementById(idPrefix + 'Region');
+        document.getElementById(idPrefix + 'Category').value = data.category_id ?? '';
+        regionSelect.value = data.region_id ?? '';
+        syncCityOptions(regionSelect);
+        document.getElementById(idPrefix + 'City').value = data.city_id ?? '';
+    }
+
+    function setLeadFormMode(mode) {
+        const details = document.getElementById('createLeadDetails');
+        const isDetailed = mode === @js(\App\Enums\LeadFormMode::Detailed->value);
+
+        document.getElementById('createLeadMode').value = mode;
+        details.disabled = !isDetailed;
+        details.classList.toggle('hidden', !isDetailed);
+        if (isDetailed) {
+            syncCityOptions(document.getElementById('createLeadRegion'));
+        }
+
+        document.querySelectorAll('.lead-mode-tab').forEach(tab => {
+            const active = tab.dataset.leadMode === mode;
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+            tab.classList.toggle('bg-white', active);
+            tab.classList.toggle('text-[#0084ff]', active);
+            tab.classList.toggle('shadow-sm', active);
+            tab.classList.toggle('text-gray-500', !active);
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('[data-region-select]').forEach(regionSelect => {
+            regionSelect.addEventListener('change', () => syncCityOptions(regionSelect));
+            syncCityOptions(regionSelect);
+        });
+
+        document.querySelectorAll('.lead-mode-tab').forEach(tab => {
+            tab.addEventListener('click', () => setLeadFormMode(tab.dataset.leadMode));
+        });
+        setLeadFormMode(document.getElementById('createLeadMode').value);
+
         // Bulk assign: bir vaqtda ko'pi bilan BULK_LIMIT ta lid tanlanadi
         const BULK_LIMIT = {{ $bulkLimit }};
         const checkboxes = Array.from(document.querySelectorAll('.bulk-lead-checkbox'));
@@ -463,6 +584,7 @@
                 document.getElementById('editLeadPhone').value = lead.phone ?? '';
                 document.getElementById('editLeadDescription').value = lead.description ?? '';
                 document.getElementById('editLeadManager').value = lead.manager_id ?? '';
+                fillLeadDetails('editLead', lead);
                 openLeadModal('editLeadModal');
             });
         });

@@ -15,12 +15,13 @@ class LeadRepository
      *  - tab: 'new' (hali menejerga berilmagan) | 'assigned' (menejerga berilgan)
      *  - status: LeadStatus value
      *  - search: name / phone / description
+     *  - category_id, region_id: location / category filters
      */
     public function getPaginated($limit = 15, array $filters = [])
     {
         $tab = $filters['tab'] ?? null;
 
-        return Lead::with(['managers', 'latestStatusHistory.user', 'statusHistories.user'])
+        return Lead::with(['managers', 'latestStatusHistory.user', 'statusHistories.user', 'region', 'city', 'category'])
             ->when($tab === 'new', fn ($query) => $query->whereDoesntHave('managers'))
             ->when($tab === 'assigned', fn ($query) => $query->whereHas('managers'))
             ->tap(fn ($query) => $this->applyFilters($query, $filters))
@@ -134,6 +135,12 @@ class LeadRepository
     {
         if (!empty($filters['status']) && LeadStatus::tryFrom($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        foreach (['category_id', 'region_id'] as $column) {
+            if (!empty($filters[$column])) {
+                $query->where($column, (int) $filters[$column]);
+            }
         }
 
         if (!empty($filters['search'])) {

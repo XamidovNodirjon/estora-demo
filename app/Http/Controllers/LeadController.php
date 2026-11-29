@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\DTOs\LeadDto;
+use App\Enums\LeadFormMode;
 use App\Enums\LeadStatus;
 use App\Http\Requests\Lead\BulkAssignLeadsRequest;
 use App\Http\Requests\Lead\LeadRequest;
 use App\Models\Lead;
+use App\Repositories\CategoryRepository;
+use App\Repositories\RegionRepository;
 use App\Services\LeadService;
 use App\Services\ManagerAssignmentService;
 use Illuminate\Http\Request;
@@ -16,7 +19,9 @@ class LeadController extends Controller
 {
     public function __construct(
         protected LeadService $service,
-        protected ManagerAssignmentService $assignmentService
+        protected ManagerAssignmentService $assignmentService,
+        protected RegionRepository $regionRepository,
+        protected CategoryRepository $categoryRepository
     ) {}
 
     /**
@@ -45,11 +50,15 @@ class LeadController extends Controller
         $search = $request->filled('search') ? trim($request->search) : null;
         // Status filtri faqat menejerga berilgan lidlar uchun ma'noli
         $status = $tab === 'assigned' ? LeadStatus::tryFrom((string) $request->query('status')) : null;
+        $categoryId = $request->integer('category_id') ?: null;
+        $regionId = $request->integer('region_id') ?: null;
 
         $leads = $this->service->getLeads(15, [
             'tab' => $tab,
             'status' => $status?->value,
             'search' => $search,
+            'category_id' => $categoryId,
+            'region_id' => $regionId,
         ]);
         $managers = $this->assignmentService->getManagers();
         $totalCount = $this->service->getLeadsCount();
@@ -58,10 +67,16 @@ class LeadController extends Controller
         $statusCounts = $this->service->getStatusCounts();
         $statuses = LeadStatus::cases();
         $bulkLimit = LeadService::BULK_ASSIGN_LIMIT;
+        $regions = $this->regionRepository->getAllWithCities();
+        $categories = $this->categoryRepository->getAll();
+        $formModes = LeadFormMode::cases();
+        // After a failed detailed submit, reopen the detailed tab
+        $formMode = LeadFormMode::tryFrom((string) old('mode')) ?? LeadFormMode::Simple;
 
         return view('leads.index', compact(
             'leads', 'managers', 'totalCount', 'newCount', 'assignedCount', 'statusCounts', 'statuses',
-            'tab', 'status', 'search', 'bulkLimit', 'layout', 'routePrefix'
+            'tab', 'status', 'search', 'categoryId', 'regionId', 'bulkLimit', 'layout', 'routePrefix',
+            'regions', 'categories', 'formModes', 'formMode'
         ));
     }
 
