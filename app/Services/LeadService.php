@@ -2,24 +2,34 @@
 
 namespace App\Services;
 
+use App\DTOs\BulkLeadDto;
 use App\DTOs\LeadDto;
 use App\DTOs\LeadStatusChangeDto;
 use App\Models\Lead;
 use App\Models\User;
+use App\Repositories\CategoryRepository;
 use App\Repositories\LeadRepository;
+use App\Repositories\RegionRepository;
 use Illuminate\Support\Facades\DB;
 
 class LeadService
 {
     public function __construct(
         protected LeadRepository $repository,
-        protected ManagerAssignmentService $assignmentService
+        protected ManagerAssignmentService $assignmentService,
+        protected CategoryRepository $categoryRepository,
+        protected RegionRepository $regionRepository
     ) {}
 
     /**
      * Max number of leads that can be given to a manager in one bulk action.
      */
     public const BULK_ASSIGN_LIMIT = 10;
+
+    /**
+     * Max number of leads (phone rows) that can be created in one bulk form submit.
+     */
+    public const BULK_CREATE_LIMIT = 5;
 
     /**
      * @param array $filters tab, status, search
@@ -105,6 +115,28 @@ class LeadService
             $this->assignmentService->syncManagers($lead, $dto->manager_id ? [$dto->manager_id] : []);
 
             return $lead;
+        });
+    }
+
+    /**
+     * Create several leads with shared category / location in one transaction.
+     * Rows without a name get "<Category> · <City> #<n>".
+     *
+     * @return int number of created leads
+     */
+    public function createBulk(BulkLeadDto $dto): int
+    {
+        $baseName = $this->categoryRepository->findById($dto->category_id)->name
+            . ' · ' . $this->regionRepository->findCityById($dto->city_id)->name;
+
+        $leadDtos = $dto->toLeadDtos(fn (int $position) => "{$baseName} #{$position}");
+
+        return DB::transaction(function () use ($leadDtos) {
+            foreach ($leadDtos as $leadDto) {
+                $this->createLead($leadDto);
+            }
+
+            return count($leadDtos);
         });
     }
 

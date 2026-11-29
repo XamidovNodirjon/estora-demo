@@ -305,14 +305,13 @@
             </div>
         </div>
 
-        <!-- Create Lead Form -->
+        <!-- Create Lead Forms: Oddiy (bitta lid) / Ommaviy (bir nechta raqam) -->
         <div>
             <div class="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm lg:sticky lg:top-0">
                 <h3 class="font-display font-bold text-lg text-[#061c3f] flex items-center gap-2 mb-4">
                     <i class="fa-solid fa-plus text-[#ff9e0d]"></i> Yangi Lid
                 </h3>
 
-                <!-- Form mode tabs: Oddiy / Batafsil -->
                 <div class="grid grid-cols-2 gap-1 p-1 mb-5 rounded-xl bg-gray-100" role="tablist">
                     @foreach($formModes as $modeOption)
                         <button type="button" role="tab" data-lead-mode="{{ $modeOption->value }}"
@@ -324,12 +323,13 @@
                     @endforeach
                 </div>
 
-                <form action="{{ route($routePrefix . '.store') }}" method="POST" class="space-y-4" id="createLeadForm">
+                <!-- Oddiy: bitta lid -->
+                <form action="{{ route($routePrefix . '.store') }}" method="POST" class="space-y-4"
+                      data-lead-form="{{ \App\Enums\LeadFormMode::Simple->value }}">
                     @csrf
-                    <input type="hidden" name="mode" id="createLeadMode" value="{{ $formMode->value }}">
                     <div>
                         <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Ism</label>
-                        <input type="text" name="name" required maxlength="255" value="{{ old('name') }}"
+                        <input type="text" name="name" required maxlength="255" value="{{ $formMode === \App\Enums\LeadFormMode::Simple ? old('name') : '' }}"
                             class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm"
                             placeholder="Masalan: Aziz Karimov">
                     </div>
@@ -343,33 +343,66 @@
                         <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Tavsif</label>
                         <textarea name="description" rows="4" maxlength="5000"
                             class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm resize-none"
-                            placeholder="Mijoz nima qidirmoqda, byudjeti va h.k.">{{ old('description') }}</textarea>
+                            placeholder="Mijoz nima qidirmoqda, byudjeti va h.k.">{{ $formMode === \App\Enums\LeadFormMode::Simple ? old('description') : '' }}</textarea>
                     </div>
-                    <!-- Detailed mode only: disabled fieldset is not submitted and not validated by browser -->
-                    <fieldset id="createLeadDetails" class="{{ $formMode->requiresDetails() ? '' : 'hidden' }}" @disabled(!$formMode->requiresDetails())>
-                        @include('partials.lead-detail-fields', [
-                            'idPrefix' => 'createLead',
-                            'required' => true,
-                            'selected' => ['region_id' => old('region_id'), 'city_id' => old('city_id'), 'category_id' => old('category_id')],
-                        ])
-                    </fieldset>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Menejerga biriktirish</label>
-                        <select name="manager_id"
-                            class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm">
-                            <option value="">— Biriktirilmagan —</option>
-                            @foreach($managers as $managerOption)
-                                <option value="{{ $managerOption->id }}" {{ old('manager_id') == $managerOption->id ? 'selected' : '' }}>{{ $managerOption->name }}</option>
-                            @endforeach
-                        </select>
-                        @if($managers->isEmpty())
-                            <p class="text-[11px] text-amber-600 mt-1.5">Tizimda menejer roli bilan foydalanuvchi yo'q.</p>
-                        @endif
-                    </div>
+                    @include('partials.lead-manager-select', ['selected' => $formMode === \App\Enums\LeadFormMode::Simple ? old('manager_id') : null])
                     <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#0084ff] hover:bg-[#0076e5] text-white font-semibold text-sm transition-all shadow-lg hover:shadow-cyan-500/20">
                         Saqlash
                     </button>
                 </form>
+
+                <!-- Ommaviy: umumiy kategoriya/joylashuv + {{ $bulkCreateLimit }} tagacha raqam, har biri alohida lid -->
+                @php
+                    $bulkEntries = $formMode === \App\Enums\LeadFormMode::Bulk ? array_values(old('entries', [])) : [];
+                    $bulkEntries = $bulkEntries ?: [['name' => '', 'phone' => '']];
+                @endphp
+                <form action="{{ route($routePrefix . '.bulk-store') }}" method="POST" class="space-y-4"
+                      data-lead-form="{{ \App\Enums\LeadFormMode::Bulk->value }}">
+                    @csrf
+                    @include('partials.lead-detail-fields', [
+                        'idPrefix' => 'bulkLead',
+                        'required' => true,
+                        'selected' => ['region_id' => old('region_id'), 'city_id' => old('city_id'), 'category_id' => old('category_id')],
+                    ])
+
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                                Telefon raqamlar <span class="text-gray-400">(<span id="bulkRowCount">{{ count($bulkEntries) }}</span>/{{ $bulkCreateLimit }})</span>
+                            </label>
+                            <button type="button" id="bulkAddRow"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#0084ff] hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                                <i class="fa-solid fa-plus"></i> Raqam qo'shish
+                            </button>
+                        </div>
+                        <div id="bulkLeadRows" class="space-y-3">
+                            @foreach($bulkEntries as $index => $entry)
+                                @include('partials.lead-bulk-row', ['index' => $index, 'entry' => $entry])
+                            @endforeach
+                        </div>
+                        <p class="mt-2 text-[11px] text-gray-400">
+                            <i class="fa-regular fa-lightbulb"></i>
+                            Har bir raqamdan alohida lid yaratiladi. Bir nechta raqamni nusxalab qo'ysangiz, ular avtomatik qatorlarga bo'linadi. Ism bo'sh qolsa, avtomatik nom beriladi.
+                        </p>
+                        <p id="bulkLimitWarning" class="hidden mt-1 text-[11px] font-semibold text-amber-600">
+                            Ko'pi bilan {{ $bulkCreateLimit }} ta raqam kiritish mumkin, ortiqchalari qo'shilmadi.
+                        </p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Umumiy tavsif</label>
+                        <textarea name="description" rows="3" maxlength="5000"
+                            class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm resize-none"
+                            placeholder="Barcha lidlarga yoziladi (ixtiyoriy)">{{ $formMode === \App\Enums\LeadFormMode::Bulk ? old('description') : '' }}</textarea>
+                    </div>
+                    @include('partials.lead-manager-select', ['selected' => $formMode === \App\Enums\LeadFormMode::Bulk ? old('manager_id') : null])
+                    <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#0084ff] hover:bg-[#0076e5] text-white font-semibold text-sm transition-all shadow-lg hover:shadow-cyan-500/20">
+                        <i class="fa-solid fa-layer-group"></i> Lidlarni saqlash
+                    </button>
+                </form>
+                <template id="bulkLeadRowTemplate">
+                    @include('partials.lead-bulk-row', ['index' => '__INDEX__', 'entry' => []])
+                </template>
             </div>
         </div>
     </div>
@@ -509,15 +542,9 @@
     }
 
     function setLeadFormMode(mode) {
-        const details = document.getElementById('createLeadDetails');
-        const isDetailed = mode === @js(\App\Enums\LeadFormMode::Detailed->value);
-
-        document.getElementById('createLeadMode').value = mode;
-        details.disabled = !isDetailed;
-        details.classList.toggle('hidden', !isDetailed);
-        if (isDetailed) {
-            syncCityOptions(document.getElementById('createLeadRegion'));
-        }
+        document.querySelectorAll('[data-lead-form]').forEach(form => {
+            form.classList.toggle('hidden', form.dataset.leadForm !== mode);
+        });
 
         document.querySelectorAll('.lead-mode-tab').forEach(tab => {
             const active = tab.dataset.leadMode === mode;
@@ -529,6 +556,105 @@
         });
     }
 
+    /**
+     * "901234567", "998901234567", "+998 (90) 123-45-67" -> "+998 90 123 45 67".
+     * Partial input is formatted as far as typed.
+     */
+    function formatUzPhone(value) {
+        let digits = String(value).replace(/\D/g, '');
+        if (digits.startsWith('998')) digits = digits.slice(3);
+        digits = digits.slice(0, 9);
+        if (digits === '') return '';
+
+        const parts = [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 7), digits.slice(7, 9)].filter(Boolean);
+        return '+998 ' + parts.join(' ');
+    }
+
+    /**
+     * Pull every phone number out of pasted text (lines, commas, spaces...).
+     */
+    function extractUzPhones(text) {
+        const pattern = /(?:\+?998[\s\-.()]*)?\(?\d{2}\)?[\s\-.]*\d{3}[\s\-.]*\d{2}[\s\-.]*\d{2}/g;
+        return (String(text).match(pattern) || []).map(formatUzPhone);
+    }
+
+    /**
+     * Bulk tab rows: add / remove, numbering, limit, phone auto-format and multi-number paste.
+     */
+    function initBulkLeadRows(limit) {
+        const rowsBox = document.getElementById('bulkLeadRows');
+        const template = document.getElementById('bulkLeadRowTemplate');
+        const addBtn = document.getElementById('bulkAddRow');
+        const countEl = document.getElementById('bulkRowCount');
+        const limitWarning = document.getElementById('bulkLimitWarning');
+        if (!rowsBox || !template) return;
+
+        // Unique index for input names (removed rows leave gaps, server re-indexes)
+        let nextIndex = rowsBox.children.length;
+        const rows = () => Array.from(rowsBox.querySelectorAll('[data-bulk-row]'));
+
+        function refresh() {
+            const list = rows();
+            list.forEach((row, i) => {
+                row.querySelector('[data-row-number]').textContent = i + 1;
+                row.querySelector('[data-remove-row]').classList.toggle('invisible', list.length === 1);
+            });
+            countEl.textContent = list.length;
+            addBtn.disabled = list.length >= limit;
+        }
+
+        function addRow(phone = '') {
+            if (rows().length >= limit) return null;
+            rowsBox.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll('__INDEX__', nextIndex++).trim());
+            const row = rowsBox.lastElementChild;
+            row.querySelector('[data-phone-input]').value = phone;
+            refresh();
+            return row;
+        }
+
+        addBtn.addEventListener('click', () => addRow()?.querySelector('[data-phone-input]').focus());
+
+        rowsBox.addEventListener('click', event => {
+            const removeBtn = event.target.closest('[data-remove-row]');
+            if (!removeBtn || rows().length === 1) return;
+            removeBtn.closest('[data-bulk-row]').remove();
+            limitWarning.classList.add('hidden');
+            refresh();
+        });
+
+        // Format while typing; on delete keep the raw value so spaces can be erased
+        rowsBox.addEventListener('input', event => {
+            const input = event.target.closest('[data-phone-input]');
+            if (!input || event.inputType?.startsWith('delete')) return;
+            input.value = formatUzPhone(input.value);
+        });
+        rowsBox.addEventListener('focusout', event => {
+            const input = event.target.closest('[data-phone-input]');
+            if (input) input.value = formatUzPhone(input.value);
+        });
+
+        // Several numbers pasted into one field -> spread into rows (current, empty ones, then new)
+        rowsBox.addEventListener('paste', event => {
+            const input = event.target.closest('[data-phone-input]');
+            if (!input) return;
+            const phones = extractUzPhones(event.clipboardData.getData('text'));
+            if (phones.length < 2) return;
+
+            event.preventDefault();
+            input.value = phones.shift();
+
+            const emptyInputs = rows()
+                .map(row => row.querySelector('[data-phone-input]'))
+                .filter(el => el !== input && el.value.trim() === '');
+            while (phones.length && emptyInputs.length) emptyInputs.shift().value = phones.shift();
+            while (phones.length && addRow(phones[0])) phones.shift();
+
+            limitWarning.classList.toggle('hidden', phones.length === 0);
+        });
+
+        refresh();
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('[data-region-select]').forEach(regionSelect => {
             regionSelect.addEventListener('change', () => syncCityOptions(regionSelect));
@@ -538,7 +664,8 @@
         document.querySelectorAll('.lead-mode-tab').forEach(tab => {
             tab.addEventListener('click', () => setLeadFormMode(tab.dataset.leadMode));
         });
-        setLeadFormMode(document.getElementById('createLeadMode').value);
+        setLeadFormMode(@js($formMode->value));
+        initBulkLeadRows({{ $bulkCreateLimit }});
 
         // Bulk assign: bir vaqtda ko'pi bilan BULK_LIMIT ta lid tanlanadi
         const BULK_LIMIT = {{ $bulkLimit }};

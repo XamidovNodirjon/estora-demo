@@ -196,6 +196,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/developer/leads', [LeadController::class, 'developerIndex'])->name('developer.leads');
         Route::post('/developer/leads', [LeadController::class, 'store'])->name('developer.leads.store');
+        Route::post('/developer/leads/bulk-store', [LeadController::class, 'bulkStore'])->name('developer.leads.bulk-store');
         Route::post('/developer/leads/bulk-assign', [LeadController::class, 'bulkAssign'])->name('developer.leads.bulk-assign');
         Route::put('/developer/leads/{lead}', [LeadController::class, 'update'])->name('developer.leads.update');
         Route::delete('/developer/leads/{lead}', [LeadController::class, 'destroy'])->name('developer.leads.delete');
@@ -261,6 +262,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/admin/leads', [LeadController::class, 'adminIndex'])->name('admin.leads');
         Route::post('/admin/leads', [LeadController::class, 'store'])->name('admin.leads.store');
+        Route::post('/admin/leads/bulk-store', [LeadController::class, 'bulkStore'])->name('admin.leads.bulk-store');
         Route::post('/admin/leads/bulk-assign', [LeadController::class, 'bulkAssign'])->name('admin.leads.bulk-assign');
         Route::put('/admin/leads/{lead}', [LeadController::class, 'update'])->name('admin.leads.update');
         Route::delete('/admin/leads/{lead}', [LeadController::class, 'destroy'])->name('admin.leads.delete');

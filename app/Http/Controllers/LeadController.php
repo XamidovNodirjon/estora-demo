@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\DTOs\BulkLeadDto;
 use App\DTOs\LeadDto;
 use App\Enums\LeadFormMode;
 use App\Enums\LeadStatus;
 use App\Http\Requests\Lead\BulkAssignLeadsRequest;
+use App\Http\Requests\Lead\BulkStoreLeadsRequest;
 use App\Http\Requests\Lead\LeadRequest;
 use App\Models\Lead;
 use App\Repositories\CategoryRepository;
@@ -70,13 +72,14 @@ class LeadController extends Controller
         $regions = $this->regionRepository->getAllWithCities();
         $categories = $this->categoryRepository->getAll();
         $formModes = LeadFormMode::cases();
-        // After a failed detailed submit, reopen the detailed tab
-        $formMode = LeadFormMode::tryFrom((string) old('mode')) ?? LeadFormMode::Simple;
+        // After a failed bulk submit, reopen the bulk tab with the typed rows
+        $formMode = old('entries') !== null ? LeadFormMode::Bulk : LeadFormMode::Simple;
+        $bulkCreateLimit = LeadService::BULK_CREATE_LIMIT;
 
         return view('leads.index', compact(
             'leads', 'managers', 'totalCount', 'newCount', 'assignedCount', 'statusCounts', 'statuses',
             'tab', 'status', 'search', 'categoryId', 'regionId', 'bulkLimit', 'layout', 'routePrefix',
-            'regions', 'categories', 'formModes', 'formMode'
+            'regions', 'categories', 'formModes', 'formMode', 'bulkCreateLimit'
         ));
     }
 
@@ -88,6 +91,18 @@ class LeadController extends Controller
         // Yangi lid tushgan tabni ochamiz
         return redirect()->route($this->routePrefix($request), ['tab' => $dto->manager_id ? 'assigned' : 'new'])
             ->with('success', 'Lid muvaffaqiyatli qo\'shildi!');
+    }
+
+    /**
+     * Bulk tab: up to LeadService::BULK_CREATE_LIMIT leads with shared category / location.
+     */
+    public function bulkStore(BulkStoreLeadsRequest $request)
+    {
+        $dto = BulkLeadDto::fromArray($request->validated());
+        $count = $this->service->createBulk($dto);
+
+        return redirect()->route($this->routePrefix($request), ['tab' => $dto->manager_id ? 'assigned' : 'new'])
+            ->with('success', "{$count} ta lid muvaffaqiyatli qo'shildi!");
     }
 
     public function update(LeadRequest $request, Lead $lead)
