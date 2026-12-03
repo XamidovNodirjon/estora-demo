@@ -73,13 +73,13 @@ class LeadController extends Controller
         $categories = $this->categoryRepository->getAll();
         $formModes = LeadFormMode::cases();
         // After a failed bulk submit, reopen the bulk tab with the typed rows
-        $formMode = old('entries') !== null ? LeadFormMode::Bulk : LeadFormMode::Simple;
-        $bulkCreateLimit = LeadService::BULK_CREATE_LIMIT;
+        $formMode = old('form_mode') === LeadFormMode::Bulk->value ? LeadFormMode::Bulk : LeadFormMode::Simple;
+        $phoneLimit = Lead::MAX_PHONES;
 
         return view('leads.index', compact(
             'leads', 'managers', 'totalCount', 'newCount', 'assignedCount', 'statusCounts', 'statuses',
             'tab', 'status', 'search', 'categoryId', 'regionId', 'bulkLimit', 'layout', 'routePrefix',
-            'regions', 'categories', 'formModes', 'formMode', 'bulkCreateLimit'
+            'regions', 'categories', 'formModes', 'formMode', 'phoneLimit'
         ));
     }
 
@@ -94,15 +94,15 @@ class LeadController extends Controller
     }
 
     /**
-     * Bulk tab: up to LeadService::BULK_CREATE_LIMIT leads with shared category / location.
+     * Bulk tab: one lead with up to Lead::MAX_PHONES numbers and required category / location.
      */
     public function bulkStore(BulkStoreLeadsRequest $request)
     {
         $dto = BulkLeadDto::fromArray($request->validated());
-        $count = $this->service->createBulk($dto);
+        $this->service->createBulk($dto);
 
         return redirect()->route($this->routePrefix($request), ['tab' => $dto->manager_id ? 'assigned' : 'new'])
-            ->with('success', "{$count} ta lid muvaffaqiyatli qo'shildi!");
+            ->with('success', 'Lid muvaffaqiyatli qo\'shildi!');
     }
 
     public function update(LeadRequest $request, Lead $lead)

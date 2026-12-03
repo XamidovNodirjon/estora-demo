@@ -2,13 +2,14 @@
 
 namespace App\Http\Requests\Lead;
 
+use App\DTOs\LeadDto;
 use App\Http\Requests\Lead\Concerns\LeadDetailRules;
-use App\Services\LeadService;
+use App\Models\Lead;
 use App\Support\PhoneNumber;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Bulk tab: shared category / region / city and up to LeadService::BULK_CREATE_LIMIT phone rows.
+ * Bulk tab: one lead with required category / region / city and up to Lead::MAX_PHONES numbers.
  */
 class BulkStoreLeadsRequest extends FormRequest
 {
@@ -20,39 +21,30 @@ class BulkStoreLeadsRequest extends FormRequest
     }
 
     /**
-     * Drop empty rows and bring valid phones into one format before validation.
+     * Bring valid phones into one format, then drop empty and repeated ones.
      * Invalid phones are kept as typed so the user sees what was wrong.
      */
     protected function prepareForValidation(): void
     {
-        $entries = collect($this->input('entries', []))
-            ->filter(fn ($entry) => is_array($entry))
-            ->map(fn (array $entry) => [
-                'name' => trim((string) ($entry['name'] ?? '')),
-                'phone' => trim((string) ($entry['phone'] ?? '')),
-            ])
-            ->reject(fn (array $entry) => $entry['name'] === '' && $entry['phone'] === '')
-            ->map(fn (array $entry) => [
-                ...$entry,
-                'phone' => PhoneNumber::format($entry['phone']) ?? $entry['phone'],
-            ])
-            ->values()
+        $phones = collect($this->input('phones', []))
+            ->filter(fn ($phone) => is_scalar($phone))
+            ->map(fn ($phone) => PhoneNumber::format((string) $phone) ?? trim((string) $phone))
             ->all();
 
-        $this->merge(['entries' => $entries]);
+        $this->merge(['phones' => LeadDto::phoneList(['phones' => $phones])]);
     }
 
     public function rules(): array
     {
         return [
             ...$this->detailRules(required: true),
+            'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'manager_id' => $this->managerRule(),
-            'entries' => ['required', 'array', 'min:1', 'max:' . LeadService::BULK_CREATE_LIMIT],
-            'entries.*.name' => ['nullable', 'string', 'max:255'],
-            'entries.*.phone' => [
+            'phones' => ['required', 'array', 'min:1', 'max:' . Lead::MAX_PHONES],
+            'phones.*' => [
                 'required',
-                'distinct',
+                'string',
                 fn (string $attribute, mixed $value, \Closure $fail) => PhoneNumber::isValid($value)
                     ?: $fail('Telefon raqam noto\'g\'ri. Masalan: +998 90 123 45 67'),
             ],
@@ -63,14 +55,12 @@ class BulkStoreLeadsRequest extends FormRequest
     {
         return [
             ...$this->detailMessages(),
+            'name.max' => 'Ism 255 ta belgidan oshmasligi kerak.',
             'description.max' => 'Tavsif 5000 ta belgidan oshmasligi kerak.',
             'manager_id.in' => 'Tanlangan menejer topilmadi.',
-            'entries.required' => 'Kamida bitta telefon raqam kiriting.',
-            'entries.min' => 'Kamida bitta telefon raqam kiriting.',
-            'entries.max' => 'Bir martada ko\'pi bilan ' . LeadService::BULK_CREATE_LIMIT . ' ta lid qo\'shish mumkin.',
-            'entries.*.name.max' => 'Ism 255 ta belgidan oshmasligi kerak.',
-            'entries.*.phone.required' => 'Telefon raqamni kiriting.',
-            'entries.*.phone.distinct' => 'Bu raqam formada takrorlangan.',
+            'phones.required' => 'Kamida bitta telefon raqam kiriting.',
+            'phones.min' => 'Kamida bitta telefon raqam kiriting.',
+            'phones.max' => 'Bitta lidga ko\'pi bilan ' . Lead::MAX_PHONES . ' ta raqam kiritish mumkin.',
         ];
     }
 }

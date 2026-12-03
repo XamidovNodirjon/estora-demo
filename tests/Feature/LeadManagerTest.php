@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\LeadStatus;
+use App\Models\Category;
+use App\Models\City;
 use App\Models\Lead;
 use App\Models\Product;
+use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -440,5 +443,100 @@ class LeadManagerTest extends TestCase
         $this->actingAs($manager)->delete("/manager/products/{$own->id}")
             ->assertRedirect(route('manager.products', ['source' => 'own']));
         $this->assertDatabaseMissing('products', ['id' => $own->id]);
+    }
+
+    /**
+     * @return array{category: Category, region: Region, city: City}
+     */
+    private function makeLeadDetails(): array
+    {
+        $category = Category::create(['name' => 'Sotuv']);
+        $region = Region::create(['name' => 'Toshkent shahri', 'lat' => 41.31, 'long' => 69.24]);
+        $city = City::create(['region_id' => $region->id, 'name' => 'Sirg\'ali tumani', 'lat' => 41.25, 'long' => 69.2]);
+
+        return compact('category', 'region', 'city');
+    }
+
+    public function test_bulk_tab_creates_one_lead_with_several_phones(): void
+    {
+        $admin = $this->makeUser('admin');
+        ['category' => $category, 'region' => $region, 'city' => $city] = $this->makeLeadDetails();
+        $before = Lead::count();
+
+        $this->actingAs($admin)->post('/admin/leads/bulk-store', [
+            'category_id' => $category->id,
+            'region_id' => $region->id,
+            'city_id' => $city->id,
+            'description' => '3xonali dom',
+            // raw formats, an empty row and a repeated number
+            'phones' => ['998998149991', '', '+998 (77) 792-99-91', '99 814 99 91'],
+        ])->assertRedirect(route('admin.leads', ['tab' => 'new']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($before + 1, Lead::count());
+        $lead = Lead::latest('id')->firstOrFail();
+        $this->assertSame('Sotuv · Sirg\'ali tumani', $lead->name);
+        $this->assertSame('+998 99 814 99 91', $lead->phone);
+        $this->assertSame(['+998 77 792 99 91'], $lead->extra_phones);
+        $this->assertSame(['+998 99 814 99 91', '+998 77 792 99 91'], $lead->phones);
+
+        $this->actingAs($admin)->get('/admin/leads')
+            ->assertOk()
+            ->assertSee('+998 77 792 99 91');
+
+        // Search finds the lead by its extra number too
+        $this->actingAs($admin)->get('/admin/leads?search=' . urlencode('77 792'))
+            ->assertOk()
+            ->assertSee('Sotuv · Sirg&#039;ali tumani', false);
+    }
+
+    public function test_bulk_tab_rejects_invalid_phone_and_too_many_phones(): void
+    {
+        $admin = $this->makeUser('admin');
+        ['category' => $category, 'region' => $region, 'city' => $city] = $this->makeLeadDetails();
+        $base = ['category_id' => $category->id, 'region_id' => $region->id, 'city_id' => $city->id];
+        $before = Lead::count();
+
+        $this->actingAs($admin)->post('/admin/leads/bulk-store', [...$base, 'phones' => ['+998901234567', '12345']])
+            ->assertSessionHasErrors('phones.1');
+
+        $this->actingAs($admin)->post('/admin/leads/bulk-store', [
+            ...$base,
+            'phones' => array_map(fn ($i) => "+99890000000{$i}", range(1, Lead::MAX_PHONES + 1)),
+        ])->assertSessionHasErrors('phones');
+
+        $this->assertSame($before, Lead::count());
+    }
+
+    public function test_edit_updates_main_and_extra_phones(): void
+    {
+        $admin = $this->makeUser('admin');
+        $lead = Lead::create(['name' => 'Lid', 'phone' => '+998901234567']);
+
+        $this->actingAs($admin)->put("/admin/leads/{$lead->id}", [
+            'name' => 'Lid',
+            'phones' => ['+998907654321', '', '+998931112233', '+998907654321'],
+        ])->assertRedirect();
+
+        $lead->refresh();
+        $this->assertSame('+998907654321', $lead->phone);
+        $this->assertSame(['+998931112233'], $lead->extra_phones);
+
+        // Removing extra rows clears them
+        $this->actingAs($admin)->put("/admin/leads/{$lead->id}", ['name' => 'Lid', 'phones' => ['+998907654321']])
+            ->assertRedirect();
+        $this->assertNull($lead->refresh()->extra_phones);
+    }
+
+    public function test_manager_sees_all_phones_of_assigned_lead(): void
+    {
+        $manager = $this->makeUser('manager');
+        $lead = Lead::create(['name' => 'Lid', 'phone' => '+998901234567', 'extra_phones' => ['+998931112233']]);
+        app(\App\Services\ManagerAssignmentService::class)->syncManagers($lead, [$manager->id]);
+
+        $this->actingAs($manager)->get('/manager/leads')
+            ->assertOk()
+            ->assertSee('+998901234567')
+            ->assertSee('+998931112233');
     }
 }

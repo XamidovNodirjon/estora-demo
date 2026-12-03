@@ -200,10 +200,12 @@
                                         </div>
                                     </td>
                                     <td class="px-6 py-4 font-semibold whitespace-nowrap">
-                                        <a href="tel:{{ $lead->phone }}" class="text-[#0084ff] hover:underline flex items-center gap-2 font-mono">
-                                            <i class="fa-solid fa-phone text-xs"></i>
-                                            {{ $lead->phone }}
-                                        </a>
+                                        @foreach($lead->phones as $leadPhone)
+                                            <a href="tel:{{ $leadPhone }}" class="text-[#0084ff] hover:underline flex items-center gap-2 font-mono {{ $loop->first ? '' : 'mt-1 text-xs font-medium' }}">
+                                                <i class="fa-solid fa-phone text-xs {{ $loop->first ? '' : 'opacity-50' }}"></i>
+                                                {{ $leadPhone }}
+                                            </a>
+                                        @endforeach
                                     </td>
                                     <td class="px-6 py-4 min-w-[160px]">
                                         @if($lead->category || $lead->region)
@@ -264,7 +266,7 @@
                                             <button type="button"
                                                 class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors btn-edit-lead"
                                                 data-action="{{ route($routePrefix . '.update', $lead->id) }}"
-                                                data-lead="{{ json_encode(['name' => $lead->name, 'phone' => $lead->phone, 'description' => $lead->description, 'manager_id' => $manager?->id, 'region_id' => $lead->region_id, 'city_id' => $lead->city_id, 'category_id' => $lead->category_id]) }}"
+                                                data-lead="{{ json_encode(['name' => $lead->name, 'phones' => $lead->phones, 'description' => $lead->description, 'manager_id' => $manager?->id, 'region_id' => $lead->region_id, 'city_id' => $lead->city_id, 'category_id' => $lead->category_id]) }}"
                                                 title="Tahrirlash">
                                                 <i class="fa-solid fa-pen-to-square"></i>
                                             </button>
@@ -351,14 +353,16 @@
                     </button>
                 </form>
 
-                <!-- Ommaviy: umumiy kategoriya/joylashuv + {{ $bulkCreateLimit }} tagacha raqam, har biri alohida lid -->
+                <!-- Ommaviy: bitta lid, {{ $phoneLimit }} tagacha raqam + majburiy kategoriya/joylashuv -->
                 @php
-                    $bulkEntries = $formMode === \App\Enums\LeadFormMode::Bulk ? array_values(old('entries', [])) : [];
-                    $bulkEntries = $bulkEntries ?: [['name' => '', 'phone' => '']];
+                    $isBulkMode = $formMode === \App\Enums\LeadFormMode::Bulk;
+                    // Same filtering as the server, so "phones.N" errors land on the right row
+                    $bulkPhones = $isBulkMode ? array_values(array_filter((array) old('phones', []), fn ($phone) => is_scalar($phone) && trim((string) $phone) !== '')) : [];
                 @endphp
                 <form action="{{ route($routePrefix . '.bulk-store') }}" method="POST" class="space-y-4"
                       data-lead-form="{{ \App\Enums\LeadFormMode::Bulk->value }}">
                     @csrf
+                    <input type="hidden" name="form_mode" value="{{ \App\Enums\LeadFormMode::Bulk->value }}">
                     @include('partials.lead-detail-fields', [
                         'idPrefix' => 'bulkLead',
                         'required' => true,
@@ -366,43 +370,31 @@
                     ])
 
                     <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <label class="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                                Telefon raqamlar <span class="text-gray-400">(<span id="bulkRowCount">{{ count($bulkEntries) }}</span>/{{ $bulkCreateLimit }})</span>
-                            </label>
-                            <button type="button" id="bulkAddRow"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#0084ff] hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                                <i class="fa-solid fa-plus"></i> Raqam qo'shish
-                            </button>
-                        </div>
-                        <div id="bulkLeadRows" class="space-y-3">
-                            @foreach($bulkEntries as $index => $entry)
-                                @include('partials.lead-bulk-row', ['index' => $index, 'entry' => $entry])
-                            @endforeach
-                        </div>
-                        <p class="mt-2 text-[11px] text-gray-400">
-                            <i class="fa-regular fa-lightbulb"></i>
-                            Har bir raqamdan alohida lid yaratiladi. Bir nechta raqamni nusxalab qo'ysangiz, ular avtomatik qatorlarga bo'linadi. Ism bo'sh qolsa, avtomatik nom beriladi.
-                        </p>
-                        <p id="bulkLimitWarning" class="hidden mt-1 text-[11px] font-semibold text-amber-600">
-                            Ko'pi bilan {{ $bulkCreateLimit }} ta raqam kiritish mumkin, ortiqchalari qo'shilmadi.
-                        </p>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Ism</label>
+                        <input type="text" name="name" maxlength="255" value="{{ $isBulkMode ? old('name') : '' }}"
+                            class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm"
+                            placeholder="Ixtiyoriy, bo'sh qolsa avtomatik nom beriladi">
                     </div>
 
+                    @include('partials.lead-phone-rows', [
+                        'limit' => $phoneLimit,
+                        'phones' => $bulkPhones,
+                        'formatUz' => true,
+                        'withErrors' => $isBulkMode,
+                        'hint' => "Barcha raqamlar bitta lidga yoziladi, birinchisi asosiy raqam. Bir nechta raqamni nusxalab qo'ysangiz, ular avtomatik qatorlarga bo'linadi.",
+                    ])
+
                     <div>
-                        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Umumiy tavsif</label>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Tavsif</label>
                         <textarea name="description" rows="3" maxlength="5000"
                             class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm resize-none"
-                            placeholder="Barcha lidlarga yoziladi (ixtiyoriy)">{{ $formMode === \App\Enums\LeadFormMode::Bulk ? old('description') : '' }}</textarea>
+                            placeholder="Mijoz nima qidirmoqda, byudjeti va h.k. (ixtiyoriy)">{{ $isBulkMode ? old('description') : '' }}</textarea>
                     </div>
-                    @include('partials.lead-manager-select', ['selected' => $formMode === \App\Enums\LeadFormMode::Bulk ? old('manager_id') : null])
+                    @include('partials.lead-manager-select', ['selected' => $isBulkMode ? old('manager_id') : null])
                     <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#0084ff] hover:bg-[#0076e5] text-white font-semibold text-sm transition-all shadow-lg hover:shadow-cyan-500/20">
-                        <i class="fa-solid fa-layer-group"></i> Lidlarni saqlash
+                        <i class="fa-solid fa-layer-group"></i> Lidni saqlash
                     </button>
                 </form>
-                <template id="bulkLeadRowTemplate">
-                    @include('partials.lead-bulk-row', ['index' => '__INDEX__', 'entry' => []])
-                </template>
             </div>
         </div>
     </div>
@@ -453,10 +445,11 @@
                 <input type="text" name="name" id="editLeadName" required maxlength="255"
                     class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm">
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Telefon raqam</label>
-                <input type="text" name="phone" id="editLeadPhone" required maxlength="30"
-                    class="block w-full px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#0084ff] focus:bg-white transition-all text-sm font-mono">
+            <div id="editLeadPhones">
+                @include('partials.lead-phone-rows', [
+                    'limit' => $phoneLimit,
+                    'hint' => 'Birinchi raqam asosiy raqam hisoblanadi.',
+                ])
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Tavsif</label>
@@ -579,19 +572,22 @@
     }
 
     /**
-     * Bulk tab rows: add / remove, numbering, limit, phone auto-format and multi-number paste.
+     * Phone list of one lead (partials.lead-phone-rows): add / remove rows, numbering, limit.
+     * With data-format-uz: Uzbek auto-format and multi-number paste split into rows.
+     * Returns { setPhones(list) } to refill the rows (edit modal).
      */
-    function initBulkLeadRows(limit) {
-        const rowsBox = document.getElementById('bulkLeadRows');
-        const template = document.getElementById('bulkLeadRowTemplate');
-        const addBtn = document.getElementById('bulkAddRow');
-        const countEl = document.getElementById('bulkRowCount');
-        const limitWarning = document.getElementById('bulkLimitWarning');
-        if (!rowsBox || !template) return;
+    function initPhoneRows(wrapper) {
+        const rowsBox = wrapper.querySelector('[data-rows]');
+        const template = wrapper.querySelector('[data-row-template]');
+        const addBtn = wrapper.querySelector('[data-add-row]');
+        const countEl = wrapper.querySelector('[data-row-count]');
+        const limitWarning = wrapper.querySelector('[data-limit-warning]');
+        const limit = Number(wrapper.dataset.limit);
+        const formatUz = wrapper.hasAttribute('data-format-uz');
 
         // Unique index for input names (removed rows leave gaps, server re-indexes)
         let nextIndex = rowsBox.children.length;
-        const rows = () => Array.from(rowsBox.querySelectorAll('[data-bulk-row]'));
+        const rows = () => Array.from(rowsBox.querySelectorAll('[data-phone-row]'));
 
         function refresh() {
             const list = rows();
@@ -612,47 +608,57 @@
             return row;
         }
 
+        function setPhones(phones) {
+            rowsBox.innerHTML = '';
+            limitWarning.classList.add('hidden');
+            const list = (phones || []).slice(0, limit);
+            (list.length ? list : ['']).forEach(phone => addRow(phone));
+        }
+
         addBtn.addEventListener('click', () => addRow()?.querySelector('[data-phone-input]').focus());
 
         rowsBox.addEventListener('click', event => {
             const removeBtn = event.target.closest('[data-remove-row]');
             if (!removeBtn || rows().length === 1) return;
-            removeBtn.closest('[data-bulk-row]').remove();
+            removeBtn.closest('[data-phone-row]').remove();
             limitWarning.classList.add('hidden');
             refresh();
         });
 
-        // Format while typing; on delete keep the raw value so spaces can be erased
-        rowsBox.addEventListener('input', event => {
-            const input = event.target.closest('[data-phone-input]');
-            if (!input || event.inputType?.startsWith('delete')) return;
-            input.value = formatUzPhone(input.value);
-        });
-        rowsBox.addEventListener('focusout', event => {
-            const input = event.target.closest('[data-phone-input]');
-            if (input) input.value = formatUzPhone(input.value);
-        });
+        if (formatUz) {
+            // Format while typing; on delete keep the raw value so spaces can be erased
+            rowsBox.addEventListener('input', event => {
+                const input = event.target.closest('[data-phone-input]');
+                if (!input || event.inputType?.startsWith('delete')) return;
+                input.value = formatUzPhone(input.value);
+            });
+            rowsBox.addEventListener('focusout', event => {
+                const input = event.target.closest('[data-phone-input]');
+                if (input) input.value = formatUzPhone(input.value);
+            });
 
-        // Several numbers pasted into one field -> spread into rows (current, empty ones, then new)
-        rowsBox.addEventListener('paste', event => {
-            const input = event.target.closest('[data-phone-input]');
-            if (!input) return;
-            const phones = extractUzPhones(event.clipboardData.getData('text'));
-            if (phones.length < 2) return;
+            // Several numbers pasted into one field -> spread into rows (current, empty ones, then new)
+            rowsBox.addEventListener('paste', event => {
+                const input = event.target.closest('[data-phone-input]');
+                if (!input) return;
+                const phones = extractUzPhones(event.clipboardData.getData('text'));
+                if (phones.length < 2) return;
 
-            event.preventDefault();
-            input.value = phones.shift();
+                event.preventDefault();
+                input.value = phones.shift();
 
-            const emptyInputs = rows()
-                .map(row => row.querySelector('[data-phone-input]'))
-                .filter(el => el !== input && el.value.trim() === '');
-            while (phones.length && emptyInputs.length) emptyInputs.shift().value = phones.shift();
-            while (phones.length && addRow(phones[0])) phones.shift();
+                const emptyInputs = rows()
+                    .map(row => row.querySelector('[data-phone-input]'))
+                    .filter(el => el !== input && el.value.trim() === '');
+                while (phones.length && emptyInputs.length) emptyInputs.shift().value = phones.shift();
+                while (phones.length && addRow(phones[0])) phones.shift();
 
-            limitWarning.classList.toggle('hidden', phones.length === 0);
-        });
+                limitWarning.classList.toggle('hidden', phones.length === 0);
+            });
+        }
 
         refresh();
+        return { setPhones };
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -665,7 +671,8 @@
             tab.addEventListener('click', () => setLeadFormMode(tab.dataset.leadMode));
         });
         setLeadFormMode(@js($formMode->value));
-        initBulkLeadRows({{ $bulkCreateLimit }});
+        document.querySelectorAll('[data-lead-form] [data-phone-rows]').forEach(initPhoneRows);
+        const editLeadPhones = initPhoneRows(document.querySelector('#editLeadPhones [data-phone-rows]'));
 
         // Bulk assign: bir vaqtda ko'pi bilan BULK_LIMIT ta lid tanlanadi
         const BULK_LIMIT = {{ $bulkLimit }};
@@ -708,7 +715,7 @@
                 const lead = JSON.parse(btn.dataset.lead);
                 document.getElementById('editLeadForm').action = btn.dataset.action;
                 document.getElementById('editLeadName').value = lead.name ?? '';
-                document.getElementById('editLeadPhone').value = lead.phone ?? '';
+                editLeadPhones.setPhones(lead.phones);
                 document.getElementById('editLeadDescription').value = lead.description ?? '';
                 document.getElementById('editLeadManager').value = lead.manager_id ?? '';
                 fillLeadDetails('editLead', lead);

@@ -3,18 +3,19 @@
 namespace App\DTOs;
 
 /**
- * Several leads that share category, location, description and manager.
+ * Bulk tab: one lead with several phone numbers and required category / location.
  */
 class BulkLeadDto
 {
     /**
-     * @param array<int, array{name: ?string, phone: string}> $entries
+     * @param string[] $phones first one becomes the main phone
      */
     public function __construct(
         public int $category_id,
         public int $region_id,
         public int $city_id,
-        public array $entries,
+        public array $phones,
+        public ?string $name = null,
         public ?string $description = null,
         public ?int $manager_id = null
     ) {}
@@ -22,36 +23,35 @@ class BulkLeadDto
     public static function fromArray(array $data): self
     {
         $description = isset($data['description']) ? trim($data['description']) : null;
+        $name = isset($data['name']) ? trim($data['name']) : null;
 
         return new self(
             category_id: (int) $data['category_id'],
             region_id: (int) $data['region_id'],
             city_id: (int) $data['city_id'],
-            entries: array_map(fn (array $entry) => [
-                'name' => filled($entry['name'] ?? null) ? $entry['name'] : null,
-                'phone' => $entry['phone'],
-            ], $data['entries']),
+            phones: LeadDto::phoneList($data),
+            name: $name !== '' ? $name : null,
             description: $description !== '' ? $description : null,
             manager_id: !empty($data['manager_id']) ? (int) $data['manager_id'] : null
         );
     }
 
     /**
-     * One LeadDto per entry; $fallbackName builds a name for rows left without one.
-     *
-     * @param callable(int $position): string $fallbackName
-     * @return LeadDto[]
+     * $fallbackName is used when the name was left empty.
      */
-    public function toLeadDtos(callable $fallbackName): array
+    public function toLeadDto(string $fallbackName): LeadDto
     {
-        return array_map(fn (array $entry, int $index) => new LeadDto(
-            name: $entry['name'] ?? $fallbackName($index + 1),
-            phone: $entry['phone'],
+        $phones = $this->phones;
+
+        return new LeadDto(
+            name: $this->name ?? $fallbackName,
+            phone: array_shift($phones),
             description: $this->description,
             manager_id: $this->manager_id,
             region_id: $this->region_id,
             city_id: $this->city_id,
-            category_id: $this->category_id
-        ), $this->entries, array_keys($this->entries));
+            category_id: $this->category_id,
+            extra_phones: $phones
+        );
     }
 }

@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Lead create form tabs: one lead at a time or several leads with shared location/category.
+ * Lead create form tabs: simple (one phone) or bulk (one lead with several phones and required location/category).
  */
 enum LeadFormMode: string
 {

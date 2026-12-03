@@ -114,13 +114,17 @@
                             @include('partials.lead-status-badge', ['status' => $lead->status])
                         </div>
 
-                        <!-- Phone -->
-                        <a href="tel:{{ $lead->phone }}" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#0084ff]/5 hover:bg-[#0084ff]/10 border border-[#0084ff]/10 transition-colors group">
-                            <span class="font-mono font-semibold text-[#061c3f]">{{ $lead->phone }}</span>
-                            <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#0084ff]">
-                                <i class="fa-solid fa-phone group-hover:animate-pulse"></i> Qo'ng'iroq
-                            </span>
-                        </a>
+                        <!-- Phones (main number first) -->
+                        <div class="space-y-2">
+                            @foreach($lead->phones as $leadPhone)
+                                <a href="tel:{{ $leadPhone }}" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#0084ff]/5 hover:bg-[#0084ff]/10 border border-[#0084ff]/10 transition-colors group">
+                                    <span class="font-mono font-semibold text-[#061c3f]">{{ $leadPhone }}</span>
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#0084ff]">
+                                        <i class="fa-solid fa-phone group-hover:animate-pulse"></i> Qo'ng'iroq
+                                    </span>
+                                </a>
+                            @endforeach
+                        </div>
 
                         <!-- Description -->
                         <div>

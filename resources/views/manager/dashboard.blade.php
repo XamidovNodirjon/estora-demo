@@ -133,10 +133,12 @@
                         </div>
                         <div class="flex flex-col items-end gap-1.5">
                             @include('partials.lead-status-badge', ['status' => $lead->status])
-                            <a href="tel:{{ $lead->phone }}" class="text-[#0084ff] hover:underline flex items-center gap-2 font-mono text-xs font-semibold whitespace-nowrap">
-                                <i class="fa-solid fa-phone text-[10px]"></i>
-                                {{ $lead->phone }}
-                            </a>
+                            @foreach($lead->phones as $leadPhone)
+                                <a href="tel:{{ $leadPhone }}" class="text-[#0084ff] hover:underline flex items-center gap-2 font-mono text-xs font-semibold whitespace-nowrap">
+                                    <i class="fa-solid fa-phone text-[10px]"></i>
+                                    {{ $leadPhone }}
+                                </a>
+                            @endforeach
                         </div>
                     </div>
                 @empty

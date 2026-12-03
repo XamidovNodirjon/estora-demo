@@ -27,11 +27,6 @@ class LeadService
     public const BULK_ASSIGN_LIMIT = 10;
 
     /**
-     * Max number of leads (phone rows) that can be created in one bulk form submit.
-     */
-    public const BULK_CREATE_LIMIT = 5;
-
-    /**
      * @param array $filters tab, status, search
      */
     public function getLeads($limit = 15, array $filters = [])
@@ -119,25 +114,15 @@ class LeadService
     }
 
     /**
-     * Create several leads with shared category / location in one transaction.
-     * Rows without a name get "<Category> · <City> #<n>".
-     *
-     * @return int number of created leads
+     * Bulk tab: one lead with several phone numbers (first one is the main phone).
+     * A lead without a name gets "<Category> · <City>".
      */
-    public function createBulk(BulkLeadDto $dto): int
+    public function createBulk(BulkLeadDto $dto): Lead
     {
-        $baseName = $this->categoryRepository->findById($dto->category_id)->name
+        $fallbackName = $this->categoryRepository->findById($dto->category_id)->name
             . ' · ' . $this->regionRepository->findCityById($dto->city_id)->name;
 
-        $leadDtos = $dto->toLeadDtos(fn (int $position) => "{$baseName} #{$position}");
-
-        return DB::transaction(function () use ($leadDtos) {
-            foreach ($leadDtos as $leadDto) {
-                $this->createLead($leadDto);
-            }
-
-            return count($leadDtos);
-        });
+        return $this->createLead($dto->toLeadDto($fallbackName));
     }
 
     public function updateLead(Lead $lead, LeadDto $dto): Lead

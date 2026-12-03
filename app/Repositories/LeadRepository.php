@@ -148,6 +148,7 @@ class LeadRepository
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('extra_phones', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
             });
         }
